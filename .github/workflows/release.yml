@@ -37,7 +37,7 @@ jobs:
         # registry.npmjs.org anyway and no auth line is written, so the OIDC
         # exchange happens. `auth-token-line: false` would be the explicit fix
         # but does not exist at this pinned SHA.
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 22
           # No npm cache, on purpose (zizmor `cache-poisoning`): the Actions
@@ -180,7 +180,7 @@ jobs:
           fi
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           body_path: RELEASE_NOTES.md
           generate_release_notes: true
