@@ -64,7 +64,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
     "pino": "^10.3.1",
-    "unpdf": "^2.0.1",
+    "unpdf": "^3.0.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {
