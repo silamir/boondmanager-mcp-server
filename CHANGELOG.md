@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation
+
+- **Déploiement sur Amazon Bedrock AgentCore Runtime** (`README-docker.md`, issues #407 et #408) : exigences d'AgentCore et réglages correspondants (port `8000`, mode sans état, authentification statique), passage de la clé d'API en `X-Api-Key` quand l'entrée est en IAM SigV4, copie de l'image multi-architecture dans ECR, test local. Image `linux/arm64` vérifiée en local : `/healthz` répond, `tools/list` renvoie les 240 outils sans `initialize` préalable et avec un `Mcp-Session-Id` injecté comme le fait AgentCore.
+- **Section Healthcheck corrigée** : elle affirmait qu'il n'existait pas de route de santé et proposait une requête `initialize` ; `GET /healthz` existe et sert au `HEALTHCHECK` de l'image.
+
 ## [2.22.0] - 2026-11-27
 
 Lecture du plan de charge (app Resource Planner) d'une ressource ou d'un projet, et `boond_companies_provider_invoices` corrigé : il appelait une route inexistante. Deux outils ajoutés, aucun renommé. Catalogue : 240 outils.

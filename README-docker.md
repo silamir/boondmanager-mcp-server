@@ -164,6 +164,79 @@ services:
 
 **Important** : `MCP_HTTP_PUBLIC_URL` doit pointer vers l'URL publique (celle vue par le client MCP), pas l'adresse interne Docker. Sinon le discovery metadata publiera l'URL interne et le client ne pourra pas atteindre le serveur OAuth.
 
+## Déploiement sur Amazon Bedrock AgentCore Runtime
+
+[AgentCore Runtime](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-mcp.html)
+héberge des serveurs MCP en conteneur. Ce qu'il attend, et comment l'image s'y
+conforme :
+
+| Exigence AgentCore | Réglage |
+|---|---|
+| Image `linux/arm64` dans Amazon ECR | les images publiées sont multi-architecture (`linux/amd64`, `linux/arm64`) : les copier dans ECR, voir plus bas |
+| Protocole `MCP` sur `0.0.0.0:8000/mcp` (port configurable de 8000 à 12000 via `protocolConfiguration`) | `MCP_HTTP_PORT=8000` ; `MCP_HTTP_HOST=0.0.0.0` et `MCP_HTTP_PATH=/mcp` sont déjà les valeurs de l'image |
+| Streamable HTTP **sans état** | mode par défaut (`MCP_HTTP_STATEFUL=false`). AgentCore ajoute un en-tête `Mcp-Session-Id` aux requêtes qui n'en ont pas : le serveur l'accepte en mode sans état |
+
+Variables à définir sur le runtime :
+
+| Var | Valeur | Pourquoi |
+|-----|--------|----------|
+| `MCP_HTTP_PORT` | `8000` | port attendu par AgentCore pour le protocole MCP |
+| `BOOND_HTTP_STATIC_AUTH` | `true` | AgentCore ne relaie pas de Bearer BoondManager propre à chaque utilisateur : le serveur agit avec un compte technique |
+| `MCP_HTTP_API_KEY` | clé partagée | authentifie l'appelant, voir ci-dessous |
+| `BOOND_DISABLE_UPDATE_CHECK` | `1` | inutile dans un runtime géré |
+
+`MCP_HTTP_ALLOWED_HOSTS` et `MCP_HTTP_ALLOWED_ORIGINS` restent non définis :
+le serveur écoute sur `0.0.0.0`, ces validations sont donc désactivées, et
+AgentCore est le seul point d'entrée du conteneur.
+
+### Authentification
+
+- **Entrante** : AgentCore authentifie l'appelant (IAM SigV4, ou JWT avec un
+  `customJWTAuthorizer`). En IAM, l'en-tête `Authorization` porte la signature
+  AWS et **n'est pas transmis au conteneur** : présenter la clé
+  `MCP_HTTP_API_KEY` dans l'en-tête `X-Api-Key`, et l'ajouter à
+  `requestHeaderConfiguration.requestHeaderAllowlist` du runtime. *Ce
+  passage d'en-tête n'a pas encore été vérifié sur un runtime réel.* Si
+  AgentCore le refuse, `MCP_HTTP_INSECURE_STATIC_AUTH=1` reste possible : le
+  périmètre est alors l'autorisation IAM `bedrock-agentcore:InvokeAgentRuntime`.
+- **Sortante (BoondManager)** : identifiants du compte technique
+  (`BOOND_USER_TOKEN` + `BOOND_CLIENT_TOKEN` + `BOOND_CLIENT_KEY`, ou
+  `BOOND_API_TOKEN`). **Ne pas les mettre en clair dans `environmentVariables`** :
+  quiconque peut lire la définition du runtime (`GetAgentRuntime`) les verrait.
+  Lecture depuis AWS Secrets Manager : voir
+  [#409](https://github.com/silamir/boondmanager-mcp-server/issues/409).
+
+### Copier l'image dans ECR
+
+AgentCore ne tire pas d'image depuis GHCR ni Docker Hub. Copier l'index
+multi-architecture tel quel, sans reconstruire :
+
+```bash
+aws ecr get-login-password --region us-east-1 \
+  | docker login --username AWS --password-stdin <compte>.dkr.ecr.us-east-1.amazonaws.com
+docker buildx imagetools create \
+  --tag <compte>.dkr.ecr.us-east-1.amazonaws.com/boondmanager-mcp-server:<version> \
+  ghcr.io/silamir/boondmanager-mcp-server:<version>
+```
+
+### Tester en local comme AgentCore
+
+```bash
+docker run --rm --platform linux/arm64 -p 127.0.0.1:8000:8000 \
+  -e MCP_HTTP_PORT=8000 -e BOOND_HTTP_STATIC_AUTH=true \
+  -e MCP_HTTP_API_KEY="$CLE" -e BOOND_API_TOKEN="$JWT" \
+  ghcr.io/silamir/boondmanager-mcp-server:<version>
+
+# tools/list sans initialize préalable (sans état), avec l'en-tête ajouté par AgentCore
+curl -s http://127.0.0.1:8000/mcp \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -H "X-Api-Key: $CLE" -H "Mcp-Session-Id: $(uuidgen)" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+Avec MCP Inspector : transport *Streamable HTTP*, URL
+`http://127.0.0.1:8000/mcp`, en-tête `X-Api-Key`.
+
 ## Domaines couverts
 
 **CRM & Commercial** : Candidats (10 tools), Ressources (15), Contacts (11), Sociétés (14), Opportunités (10)  
@@ -178,18 +251,18 @@ Catalogue complet : [`TOOLS.md`](https://github.com/silamir/boondmanager-mcp-ser
 
 ## Healthcheck
 
-Le serveur n'expose pas de route `/health` dédiée — le check se fait via une requête MCP `initialize`. Exemple Docker healthcheck :
+`GET /healthz` répond sans authentification, hors validation `Host` et
+`Origin`, avec `{ status, version, mode, sessions }`. Le `HEALTHCHECK` de
+l'image l'utilise déjà ; pour un orchestrateur externe :
 
 ```yaml
 healthcheck:
-  test: ["CMD", "curl", "-f", "-X", "POST", "http://localhost:3000/mcp", "-H", "Content-Type: application/json", "-d", '{"method":"initialize","jsonrpc":"2.0","id":1,"params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"healthcheck","version":"1.0"}}}']
+  test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.MCP_HTTP_PORT+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
   interval: 30s
   timeout: 5s
   retries: 3
   start_period: 10s
 ```
-
-Réponse 200 = serveur opérationnel (les appels MCP réels échoueront sans `Authorization: Bearer` valide, mais le healthcheck lui-même ne nécessite pas d'auth pour le check basique).
 
 ## Provenance & SBOM
 
