@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Corrections
+
+- **Ville, code postal, fonction et SIRET des sociétés et contacts enregistrés** (`boond_companies_create`, `boond_companies_update`, `boond_contacts_create`, `boond_contacts_update`) : BoondManager ignore sans erreur un attribut inconnu, et les paramètres `city`, `title` et `siret` étaient envoyés tels quels. Ils sont maintenant envoyés sous les noms que l'API stocke (`town`, `function`, `registrationNumber`), vérifiés sur une instance de test. Nouveau paramètre `postcode` sur ces quatre outils. Les noms des paramètres ne changent pas.
+
 ### Documentation
 
 - **Déploiement sur Amazon Bedrock AgentCore Runtime** (`README-docker.md`, issues #407 et #408) : exigences d'AgentCore et réglages correspondants (port `8000`, mode sans état, authentification statique), passage de la clé d'API en `X-Api-Key` quand l'entrée est en IAM SigV4, copie de l'image multi-architecture dans ECR, test local. Image `linux/arm64` vérifiée en local : `/healthz` répond, `tools/list` renvoie les 240 outils sans `initialize` préalable et avec un `Mcp-Session-Id` injecté comme le fait AgentCore.
