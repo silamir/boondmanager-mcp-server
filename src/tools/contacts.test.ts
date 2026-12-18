@@ -120,6 +120,40 @@ describe("contact handlers (#245)", () => {
     });
   });
 
+  it("sends city, postcode and title under the attribute names Boond stores", async () => {
+    const apiSpy = vi
+      .spyOn(boondClient, "apiRequest")
+      .mockResolvedValue({ data: { id: "3", type: "contact", attributes: {} } } as never);
+    await getHandler(
+      server,
+      "boond_contacts_create"
+    )({
+      firstName: "Léa",
+      lastName: "Fictive",
+      city: "Rouen",
+      postcode: "76000",
+      title: "Directrice des opérations",
+    });
+    await getHandler(server, "boond_contacts_update")({ id: "3", title: "DSI" });
+    // BoondManager ignores `city` and `title` without error: they must become
+    // `town` and `function`.
+    expect(apiSpy.mock.calls[0][2]).toEqual({
+      data: {
+        type: "contact",
+        attributes: {
+          firstName: "Léa",
+          lastName: "Fictive",
+          postcode: "76000",
+          town: "Rouen",
+          function: "Directrice des opérations",
+        },
+      },
+    });
+    expect(apiSpy.mock.calls[1][2]).toEqual({
+      data: { type: "contact", id: "3", attributes: { function: "DSI" } },
+    });
+  });
+
   it("update PUTs /contacts/{id}/information with the id in the body", async () => {
     const apiSpy = vi
       .spyOn(boondClient, "apiRequest")

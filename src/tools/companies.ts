@@ -105,6 +105,16 @@ Note : il n'y a PAS de filtre \`typeOf\` pour les sociétés dans l'API search. 
 
 Returns : liste paginée des sociétés. Utiliser \`boond_companies_get\` ou les outils d'onglets pour le détail.`;
 
+/**
+ * BoondManager ignore sans erreur un attribut inconnu : les paramètres publics
+ * `city` et `siret` sont renommés en `town` et `registrationNumber`, les noms
+ * que l'API stocke réellement (vérifié sur une instance de test, `postcode` aussi).
+ */
+export function companyAttributes(params: Record<string, unknown>): Record<string, unknown> {
+  const { city, siret, ...attrs } = params;
+  return { ...attrs, town: city, registrationNumber: siret };
+}
+
 export function registerCompanyTools(server: McpServer): void {
   registerSearchTool(server, OPTS, {
     schema: CompanySearchSchema,
@@ -112,10 +122,9 @@ export function registerCompanyTools(server: McpServer): void {
   });
   registerGetTool(server, OPTS);
 
-  registerCreateTool(server, OPTS, CompanyCreateSchema, (params) => {
-    const { ...attrs } = params;
-    return buildJsonApiBody("company", attrs);
-  });
+  registerCreateTool(server, OPTS, CompanyCreateSchema, (params) =>
+    buildJsonApiBody("company", companyAttributes(params))
+  );
 
   // Updates go through PUT /companies/{id}/information — the base resource
   // returns 405 on PATCH (issue #134, same root cause as #124). buildJsonApiBody
@@ -126,7 +135,7 @@ export function registerCompanyTools(server: McpServer): void {
     CompanyUpdateSchema,
     (params) => {
       const { id, ...attrs } = params;
-      return buildJsonApiBody("company", attrs, id as string);
+      return buildJsonApiBody("company", companyAttributes(attrs), id as string);
     },
     { method: "PUT", pathSuffix: "information" }
   );

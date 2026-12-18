@@ -81,6 +81,16 @@ Tri : \`sort\` + \`order\`.
 
 Returns : liste paginée des contacts. Utiliser \`boond_contacts_get\` ou les outils d'onglets pour le détail.`;
 
+/**
+ * BoondManager ignore sans erreur un attribut inconnu : les paramètres publics
+ * `city` et `title` sont renommés en `town` et `function`, les noms que l'API
+ * stocke réellement (vérifié sur une instance de test, `postcode` aussi).
+ */
+export function contactAttributes(params: Record<string, unknown>): Record<string, unknown> {
+  const { city, title, ...attrs } = params;
+  return { ...attrs, town: city, function: title };
+}
+
 export function registerContactTools(server: McpServer): void {
   registerSearchTool(server, OPTS, {
     schema: ContactSearchSchema,
@@ -90,7 +100,7 @@ export function registerContactTools(server: McpServer): void {
 
   registerCreateTool(server, OPTS, ContactCreateSchema, (params) => {
     const { companyId, ...attrs } = params;
-    return buildJsonApiBody("contact", attrs, undefined, {
+    return buildJsonApiBody("contact", contactAttributes(attrs), undefined, {
       company: typeof companyId === "string" ? { id: companyId, type: "company" } : undefined,
     });
   });
@@ -104,7 +114,7 @@ export function registerContactTools(server: McpServer): void {
     ContactUpdateSchema,
     (params) => {
       const { id, ...attrs } = params;
-      return buildJsonApiBody("contact", attrs, id as string);
+      return buildJsonApiBody("contact", contactAttributes(attrs), id as string);
     },
     { method: "PUT", pathSuffix: "information" }
   );

@@ -42,6 +42,41 @@ describe("registerCompanyTools", () => {
     expect(method).toBe("PUT");
   });
 
+  it("sends city, postcode and SIRET under the attribute names Boond stores", async () => {
+    registerCompanyTools(server);
+    const apiSpy = vi
+      .spyOn(boondClient, "apiRequest")
+      .mockResolvedValue({ data: { id: "21", type: "company", attributes: {} } } as never);
+
+    await getHandler(
+      server,
+      "boond_companies_create"
+    )({
+      name: "Fictive SAS",
+      city: "Rouen",
+      postcode: "76000",
+      siret: "12345678200002",
+    });
+    await getHandler(server, "boond_companies_update")({ id: "21", city: "Lille" });
+
+    // BoondManager ignores `city` and `siret` without error: they must become
+    // `town` and `registrationNumber`.
+    expect(apiSpy.mock.calls[0][2]).toEqual({
+      data: {
+        type: "company",
+        attributes: {
+          name: "Fictive SAS",
+          postcode: "76000",
+          town: "Rouen",
+          registrationNumber: "12345678200002",
+        },
+      },
+    });
+    expect(apiSpy.mock.calls[1][2]).toEqual({
+      data: { type: "company", id: "21", attributes: { town: "Lille" } },
+    });
+  });
+
   it("should register CRUD tools + 9 tab tools = 14 total", () => {
     registerCompanyTools(server);
     expect(server.registerTool).toHaveBeenCalledTimes(14);
